@@ -26,23 +26,18 @@ class DashboardController extends AbstractDashboardController
 {
     private const array MENU = [
         'tables' => [
-            ['Bokningar', 'book', Booking::class],
-            ['Användare', 'users', User::class],
-            ['Lådor', 'boxes', Box::class],
-            ['Teman', 'question', Topic::class],
-            ['Skolor', 'school', School::class],
-            ['Kompetens', 'award', Qualification::class],
-            ['Föremål', 'flask', Item::class]
+            [BookingCrudController::class, 'Bokningar', 'book'],
+            [UserCrudController::class, 'Användare', 'users'],
+            [BoxCrudController::class, 'Lådor', 'boxes'],
+            [TopicCrudController::class, 'Teman', 'question'],
+            [SchoolCrudController::class, 'Skolor', 'school'],
+            [QualificationCrudController::class, 'Kompetens', 'award'],
+            [ItemCrudController::class, 'Föremål', 'flask']
         ],
         'routes' => [
             ['Lådstatus', 'box', 'admin_show_box_status'],
             ['Uppdatera lådstatus', 'truck-loading', 'admin_update_box_status'],
             ['Skapa inventeringslista', 'clipboard-list', 'admin_create_box_inventory'],
-//            ['Skolor besöksordning', 'sort-numeric-down', 'tools_order_schools'],
-//            ['Skapa API-keys', 'key', 'tools_create_api_keys'],
-//            ['Kolla upp användare', 'magnifying-glass' ,'tools_lookup_profile', ['mail' => '1']],
-//            ['Extra inställningar', 'cogs', 'tools_extra_settings'],
-//            ['Logg', 'th-list', 'tools_show_log'],
         ]
     ];
 
@@ -71,8 +66,8 @@ class DashboardController extends AbstractDashboardController
 
     public function configureMenuItems(): iterable
     {
-        $extractCrud = fn($v) => MenuItem::linkToCrud($v[0], 'fas fa-' . $v[1], $v[2]);
-        $extractRoute = fn($v) => MenuItem::linkToRoute($v[0], 'fas fa-' . $v[1], $v[2], $v[3] ?? []);
+        $extractCrud = static fn($v) => MenuItem::linkTo($v[0], $v[1], 'fas fa-' . $v[2]);
+        $extractRoute = static fn($v) => MenuItem::linkToRoute($v[0], 'fas fa-' . $v[1], $v[2], $v[3] ?? []);
 
         return [
             MenuItem::linkToDashboard('Översikt', 'fa fa-home'),

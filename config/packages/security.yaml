@@ -20,22 +20,18 @@ security:
 
             custom_authenticators:
                 - App\Security\AuthKeyAuthenticator
-                - App\Security\AzureAuthenticator
-
-            entry_point: App\Security\AuthKeyAuthenticator
-
-    hide_user_not_found: true
 
             # activate different ways to authenticate
             # https://symfony.com/doc/current/security.html#the-firewall
 
             # https://symfony.com/doc/current/security/impersonating_user.html
-            # switch_user: true
+            switch_user: {role: ROLE_ADMIN}
 
     # Easy way to control access for large sections of your site
     # Note: Only the *first* access control that matches will be used
     access_control:
-         - { path: ^/admin, roles: ROLE_ADMIN }
+         - { path: '^/admin', roles: ROLE_ADMIN }
+         - { path: '^/cron', roles: PUBLIC_ACCESS }
 
     role_hierarchy:
         ROLE_ACTIVE_USER: ROLE_USER

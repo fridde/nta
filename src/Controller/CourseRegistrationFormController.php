@@ -35,7 +35,7 @@ class CourseRegistrationFormController extends AbstractController
     {
         /** @var User $user */
         $user = $this->getUser();
-        $school = $user->School;
+        $school = $user->getFirstSchool();
         $users = $this->rc->getUserRepo()->hasSchool($school)->getMatching();
 
         $form = $this->createForm(CourseRegistrationFormType::class, null, [

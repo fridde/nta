@@ -36,7 +36,7 @@ class BookingFormController extends AbstractController
         /** @var User $user */
 //        $user = $this->getUser();
         $user = $this->rc->getUserRepo()->find(3); // debugging: lars wikström, GALA
-        $school = $user->School;
+        $school = $user->getFirstSchool();
         $users = $this->rc->getUserRepo()->hasSchool($school)->getMatching()->toArray();
         $futurePeriods = $this->rc->getPeriodRepo()->getFuturePeriods();
 

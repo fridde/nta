@@ -21,7 +21,7 @@ class School
     #[ORM\Column]
     public int $RouteOrder;
 
-    #[ORM\OneToMany(targetEntity: User::class, mappedBy: "School")]
+    #[ORM\ManyToMany(targetEntity: User::class, mappedBy: "Schools")]
     #[ORM\OrderBy(["FirstName" => "ASC"])]
     public Collection $Users;
 

@@ -9,11 +9,11 @@ use Carbon\Carbon;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 
-class AuthenticationUtils
+readonly class AuthenticationUtils
 {
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly ApiKeyManager $akm
+        private EntityManagerInterface $em,
+        private ApiKeyManager          $akm
     )
     {
     }
@@ -25,7 +25,7 @@ class AuthenticationUtils
 
     public function createCookieWithAuthKey(User $user, Carbon|null $expDate = null): Cookie
     {
-        $key = $this->akm->createKeyFromValues($user->id);
+        $key = $this->akm->createKeyFromValues(Key::TYPE_COOKIE, $user->id);
 
         return Cookie::create('key')
             ->withValue($this->akm->createCodeStringForKey($key))
@@ -34,10 +34,12 @@ class AuthenticationUtils
             ->withSecure();
     }
 
-    public function createUrlKeyStringForUser(User $user): string
+    public function createKeyStringForUser(string $type, User $user): string
     {
-        $key = $this->akm->createKeyFromValues($user->id);
+        $key = $this->akm->createKeyFromValues($type, $user->id);
 
         return $this->akm->createCodeStringForKey($key);
     }
+
+
 }

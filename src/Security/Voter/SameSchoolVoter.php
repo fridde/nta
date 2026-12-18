@@ -8,6 +8,7 @@ use App\Entity\School;
 use App\Entity\User;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 class SameSchoolVoter extends Voter
@@ -24,7 +25,7 @@ class SameSchoolVoter extends Voter
     }
 
 
-    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
+    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, Vote|null $vote = null): bool
     {
         if($this->security->isGranted('ROLE_ADMIN')) {
             return true;
@@ -43,13 +44,11 @@ class SameSchoolVoter extends Voter
         School|User|Booking|CourseRegistration $subject
     ): bool
     {
-        $userSchool = $user->School;
-
         return match(true){
-            $subject instanceof School => $subject->equals($userSchool),
-            $subject instanceof Booking => $subject->BoxOwner->hasSchool($userSchool),
-            $subject instanceof User => $subject->hasSchool($userSchool),
-            $subject instanceof CourseRegistration => $subject->User->hasSchool($userSchool),
+            $subject instanceof School => $user->hasSchool($subject),
+            $subject instanceof Booking => $user->sharesSchoolWith($subject->BoxOwner),
+            $subject instanceof User => $user->sharesSchoolWith($subject),
+            $subject instanceof CourseRegistration => $user->sharesSchoolWith($subject->User),
         };
     }
 }

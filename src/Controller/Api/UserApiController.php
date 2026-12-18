@@ -6,9 +6,12 @@ use App\Entity\User;
 use App\Enums\Role;
 use App\Security\Voter\SameSchoolVoter;
 use App\Utils\Attributes\ConvertToEntityFirst;
+use App\Utils\Coll;
 use App\Utils\RepoContainer;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ManyToMany;
 use ReflectionNamedType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -41,8 +44,12 @@ class UserApiController extends AbstractController
     #[IsGranted(SameSchoolVoter::class)]
     public function updateUser(User $user): JsonResponse
     {
+        $data = $this->request->getPayload()->all('user_data');
+        if (!$this->security->isGranted(Role::ADMIN->value)) {
+            unset($data['School'], $data['Schools']);
+        }
 
-        $this->updateEntityData($user);
+        $this->updateEntityData($user, $data);
 
         return $this->asJson(['success' => true]);
     }
@@ -66,8 +73,11 @@ class UserApiController extends AbstractController
 
         $isAdmin = $this->security->isGranted(Role::ADMIN->value);
 
-        if(!($isAdmin || $requestingUser->hasSchool($user->School))){
-            throw $this->createAccessDeniedException();
+        if (!$isAdmin) {
+            $schools = $user->Schools->toArray();
+            if (count($schools) !== 1 || !$requestingUser->hasSchool($schools[0])) {
+                throw $this->createAccessDeniedException();
+            }
         }
         $user->addRole(Role ::ACTIVE_USER);
         try {
@@ -77,7 +87,7 @@ class UserApiController extends AbstractController
             $msg .= 'Kontakta oss ifall detta bör ändras!';
 
             return $this->asJson([
-                'error' => sprintf($msg, $user->Mail, $user->School->Name)
+                'error' => sprintf($msg, $user->Mail, $user->getSchoolNames())
             ], Response::HTTP_BAD_REQUEST);
         }
 
@@ -95,12 +105,71 @@ class UserApiController extends AbstractController
 
     public function updateSingleEntity($e, array $data = []): void
     {
+        $reflector = new \ReflectionClass($e);
         foreach ($data as $attribute => $newValue) {
+            if ($attribute === 'School' && !$reflector->hasProperty('School') && $reflector->hasProperty('Schools')) {
+                $attribute = 'Schools';
+            }
+            $property = $reflector->getProperty($attribute);
+            if ($this->getManyToManyTargetClass($property) !== null) {
+                $this->setCollectionProperty($e, $property, $newValue);
+                continue;
+            }
 //            $setMethod = 'set' . ucfirst($attribute);
             $newValue = $this->convertToEntityIfNecessary($e, $attribute, $newValue);
             $e->$attribute = $newValue;
         }
         $this->em->persist($e);
+    }
+
+    private function getManyToManyTargetClass(\ReflectionProperty $property): ?string
+    {
+        $attributes = $property->getAttributes(ManyToMany::class);
+        if (empty($attributes)) {
+            return null;
+        }
+
+        return $attributes[0]->newInstance()->targetEntity;
+    }
+
+    private function setCollectionProperty($e, \ReflectionProperty $property, mixed $value): void
+    {
+        $targetClass = $this->getManyToManyTargetClass($property);
+        if ($targetClass === null) {
+            $e->{$property->getName()} = $value;
+            return;
+        }
+
+        $values = $value instanceof Collection
+            ? $value->toArray()
+            : (is_array($value) ? $value : ($value === null || $value === '' ? [] : [$value]));
+
+        $entities = [];
+        foreach ($values as $item) {
+            if ($item === null || $item === '') {
+                continue;
+            }
+            if ($item instanceof $targetClass) {
+                $entities[] = $item;
+                continue;
+            }
+            $entity = $this->em->find($targetClass, $item);
+            if (empty($entity)) {
+                throw new \RuntimeException('An entity of the type ' . $targetClass . ' and id ' . $item . ' does not exist');
+            }
+            $entities[] = $entity;
+        }
+
+        $name = $property->getName();
+        $current = $e->$name ?? null;
+        if ($current instanceof Collection) {
+            $current->clear();
+            foreach ($entities as $entity) {
+                $current->add($entity);
+            }
+        } else {
+            $e->$name = new Coll($entities);
+        }
     }
 
     private function updateEntityData($e, ?array $data = null): void

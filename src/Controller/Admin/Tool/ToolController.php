@@ -8,6 +8,7 @@ use App\Enums\UpdateType;
 use App\Kernel;
 use App\Utils\Coll;
 use App\Utils\PDF;
+use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminDashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfReader\PageBoundaries;
@@ -15,6 +16,7 @@ use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+#[AdminDashboard(routePath: '/tools', routeName: 'tool_index')]
 class ToolController extends DashboardController
 {
 

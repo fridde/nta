@@ -4,12 +4,12 @@ namespace App\Security\Key;
 
 use Symfony\Component\HttpFoundation\RequestStack;
 
-class ApiKeyManager
+readonly class ApiKeyManager
 {
 
     public function __construct(
-        private readonly RequestStack $requestStack,
-        private readonly string       $appSecret
+        private RequestStack $requestStack,
+        private string       $appSecret
     )
     {
     }
@@ -19,20 +19,29 @@ class ApiKeyManager
         return $this->calculateHashForKey($key) === $key->hash;
     }
 
-    public function createKeyFromGivenString(string|null $givenString = null): Key
+    public function createKeyFromGivenString(?string $givenString = ""): Key
     {
-        $key = new Key();
-        if (!empty($givenString)) {
-            [$key->id, $key->salt, $key->hash] = explode(Key::SEPARATOR, $givenString);
-        }
+        //$key = new Key();
 
-        return $key;
+        return new Key(...explode(Key::SEPARATOR, $givenString));
+
+//        if (!empty($givenString)) {
+//            $parts = explode(Key::SEPARATOR, $givenString);
+//            $key->type = $parts[0];
+//            $key->id = $parts[1];
+//            $key->salt = $parts[2];
+//            $key->hash = $parts[3];
+//        }
+
+//        return $key;
     }
 
-    public function createKeyFromValues(string $id = '', string|null $salt = null): Key
+    public function createKeyFromValues(string $type, string $id = ''): Key
     {
-        $key = Key::create()->setId($id);
-        $key->setSalt($salt);
+        $key = new Key();
+        $key->type = $type;
+        $key->id = $id;
+        $key->salt = Key::createSalt();
 
         return $key;
     }
@@ -41,12 +50,12 @@ class ApiKeyManager
     {
         $key->hash = $this->calculateHashForKey($key);
 
-        return implode(Key::SEPARATOR, [$key->id, $key->salt, $key->hash]);
+        return implode(Key::SEPARATOR, [$key->type, $key->id, $key->salt, $key->hash]);
     }
 
     public function calculateHashForKey(Key $key): string
     {
-        $hashables = [$key->id, $key->salt, $this->appSecret];
+        $hashables = [$key->type, $key->id, $key->salt, $this->appSecret];
 
         return self::createHashFromString(implode(Key::SEPARATOR, $hashables));
     }

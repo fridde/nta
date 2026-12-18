@@ -4,34 +4,29 @@
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.4",
+        "php": ">=8.5",
         "ext-ctype": "*",
         "ext-iconv": "*",
-        "doctrine/doctrine-bundle": "^2.13",
-        "doctrine/doctrine-migrations-bundle": "^3.3",
-        "doctrine/orm": "^3.2",
-        "easycorp/easyadmin-bundle": "4.*",
-        "knpuniversity/oauth2-client-bundle": "*",
-        "nesbot/carbon": "^3.8",
-        "royopa/fpdf-symfony2": "^4.0",
+        "doctrine/doctrine-bundle": "3.4.*",
+        "doctrine/doctrine-migrations-bundle": "4.0.*",
+        "doctrine/orm": "3.8.*",
+        "easycorp/easyadmin-bundle": "5.10.*",
+        "nesbot/carbon": "3.15.*",
+        "royopa/fpdf-symfony2": "4.0.*",
         "symfony/apache-pack": "^1.0",
-        "symfony/asset-mapper": "7.1.*",
-        "symfony/console": "7.1.*",
-        "symfony/debug-bundle": "7.1.*",
-        "symfony/dotenv": "7.1.*",
-        "symfony/flex": "^2",
-        "symfony/framework-bundle": "7.3.*",
-        "symfony/monolog-bundle": "^3.10",
-        "symfony/polyfill-php84": "^1.31",
-        "symfony/routing": "7.3.*",
-        "symfony/runtime": "7.3.*",
-        "symfony/serializer": "7.3.*",
-        "symfony/stimulus-bundle": "^2.22",
-        "symfony/twig-bridge": "7.3.*",
-        "symfony/ux-icons": "^2.22",
-        "symfony/yaml": "7.3.*",
-        "thenetworg/oauth2-azure": "*",
-        "twig/twig": "^3.17"
+        "symfony/asset-mapper": "8.1.*",
+        "symfony/console": "*",
+        "symfony/dotenv": "8.1.*",
+        "symfony/flex": "*",
+        "symfony/framework-bundle": "8.1.*",
+        "symfony/mailer": "8.1.*",
+        "symfony/monolog-bundle": "4.0.*",
+        "symfony/runtime": "8.1.*",
+        "symfony/serializer": "8.1.*",
+        "symfony/stimulus-bundle": "3.9.*",
+        "symfony/ux-icons": "3.9.*",
+        "symfony/yaml": "8.1.*",
+        "twig/extra-bundle": "3.31.*"
     },
     "config": {
         "allow-plugins": {
@@ -39,7 +34,12 @@
             "symfony/flex": true,
             "symfony/runtime": true
         },
-        "sort-packages": true
+        "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "block": false
+            }
+        }
     },
     "autoload": {
         "psr-4": {
@@ -80,15 +80,16 @@
     "extra": {
         "symfony": {
             "allow-contrib": true,
-            "require": "7.3.*"
+            "require": "8.1.*"
         }
     },
     "require-dev": {
         "ext-xdebug": "*",
-        "doctrine/doctrine-fixtures-bundle": "^3.6",
+        "doctrine/doctrine-fixtures-bundle": "^4.3",
         "phpoffice/phpspreadsheet": "^2.2",
-        "symfony/maker-bundle": "^1.64",
-        "symfony/stopwatch": "7.3.*",
-        "symfony/web-profiler-bundle": "7.3.*"
+        "symfony/debug-bundle": "8.1.*",
+        "symfony/maker-bundle": "^1.68",
+        "symfony/stopwatch": "8.1.*",
+        "symfony/web-profiler-bundle": "8.1.*"
     }
 }

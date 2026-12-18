@@ -85,7 +85,7 @@ export default class extends Dialog {
         let successHandler = Toasthandler.showSuccessfulToast;
         if (user.id.startsWith('new')) {
             url = '/api/create/user';
-            user.School = this.requestSchoolValue;
+            user.Schools = [this.requestSchoolValue];
             successHandler = this.showNewUserRow;
         }
 

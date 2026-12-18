@@ -25,7 +25,7 @@ class UserCrudController extends AbstractCrudController
             TextField::new('FirstName'),
             TextField::new('LastName'),
             EmailField::new('Mail'),
-            AssociationField::new('School')
+            AssociationField::new('Schools')
         ];
     }
 

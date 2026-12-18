@@ -1,6 +1,6 @@
 {% extends "base.html.twig" %}
 
-{% block body %}
+{% block content %}
 
     {% macro staff_row(user_id, user_data, hidden = false) %}
         <tr data-id="{{ user_id }}"{% if hidden %} class="d-none"{% endif %}>

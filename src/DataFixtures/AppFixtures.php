@@ -4,6 +4,7 @@ namespace App\DataFixtures;
 
 use App\Entity\Booking;
 use App\Entity\Box;
+use App\Entity\BoxStatusUpdate;
 use App\Entity\CourseRegistration;
 use App\Entity\Inventory;
 use App\Entity\InventoryStatusUpdate;
@@ -11,56 +12,37 @@ use App\Entity\Item;
 use App\Entity\Period;
 use App\Entity\Qualification;
 use App\Entity\School;
-use App\Entity\BoxStatusUpdate;
 use App\Entity\Topic;
 use App\Entity\User;
-
-use App\Enums\InventoryType;
-use App\Enums\Role;
 use App\Enums\UpdateType;
-use App\Repository\BookingRepository;
-use App\Repository\BoxRepository;
-use App\Repository\UserRepository;
-use Carbon\Carbon;
+use DateTime;
 use Doctrine\Bundle\FixturesBundle\Fixture;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\ObjectManager;
 use PhpOffice\PhpSpreadsheet\IOFactory;
-
-use Psr\Log\LoggerInterface;
 use ReflectionClass;
-use Symfony\Component\Console\Output\OutputInterface;
-
 
 class AppFixtures extends Fixture
 {
-
     private ObjectManager $om;
 
-    public function __construct(
-        private LoggerInterface           $logger,
-        private readonly MaterialImporter $materialImporter
-    )
-    {
-    }
-
     private static array $specialCases = [
-        'User' => ['Roles'],
+        'User' => ['Roles', 'School'],
         'Booking' => ['BoxOwner', 'Booker'],
-        'Item' => ['OrderInfo', 'Category', 'StaffInfo'],
-        'Inventory' => ['InventoryType'],
-        'BoxStatusUpdate' => ['Type']
+        'BoxStatusUpdate' => ['Type'],
+
     ];
 
     private static array $convertToEntity = [
-        User::class,
-        Box::class,
         Topic::class,
         School::class,
+        Box::class,
+        User::class,
         Period::class,
+        Qualification::class,
+        Booking::class,
         Item::class,
-        Inventory::class
+        Inventory::class,
     ];
 
     private static array $manyToMany = [
@@ -68,13 +50,14 @@ class AppFixtures extends Fixture
     ];
 
     private static array $convertToDate = [
-        'Date', 'LastUpdate', 'Created', 'StartDate', 'EndDate'
+        'Date', 'StartDate', 'EndDate'
     ];
 
     private array $shortToLong = [];
 
 
     public function load(ObjectManager $manager): void
+
     {
         $this->om = $manager;
 
@@ -83,29 +66,17 @@ class AppFixtures extends Fixture
         $workbook = $reader->load(__DIR__ . '/test_data_nta.ods');
         $sheets = $workbook->getAllSheets();
 
-        /** @var EntityManagerInterface $em */
-        $em = $this->om;
-        $conn = $em->getConnection();
-        $conn->setAutoCommit(false);
-
-//        try {
-//            // @$conn->executeQuery('TRUNCATE recordings;');
-//        } catch (\Exception $e) {
-//
-//        }
-
-        foreach ($sheets as $sheetObject) {
-            $title = $sheetObject->getTitle();
+        foreach ($sheets as $sheet) {
+            $title = $sheet->getTitle();
 
             if (self::isIgnored($title)) {
                 continue;
             }
-            $rows = $sheetObject->toArray();
+            $rows = $sheet->toArray();
             $headers = array_shift($rows);
             $rows = array_map(fn($r) => array_combine($headers, $r), $rows);
 
             foreach ($rows as $row) {
-
                 if (in_array($title, self::$manyToMany, true)) {
                     $this->combineManyToMany($row, $title);
                     continue;
@@ -115,7 +86,7 @@ class AppFixtures extends Fixture
                 $entity = $this->$createMethod($row);
 
                 $specialCases = self::$specialCases[$title] ?? [];
-                $this->setValues($entity, $row, $specialCases);
+                $this->setStandardValues($entity, $row, $specialCases);
 
                 $this->om->persist($entity);
 
@@ -125,27 +96,6 @@ class AppFixtures extends Fixture
             $this->om->flush();
         }
 
-        $this->materialImporter->run();
-    }
-
-    // ##############################################################################
-
-    private function createUser(array $row): User
-    {
-        $u = new User();
-
-        $roles = $row['Roles'];
-        $roles = empty($roles) ? [] : explode(',', $roles);
-        foreach ($roles as $role) {
-            $u->addRole(Role::from($role));
-        }
-
-        return $u;
-    }
-
-    private function createBox(array $row): Box
-    {
-        return new Box();
     }
 
     private function createTopic(array $row): Topic
@@ -153,9 +103,31 @@ class AppFixtures extends Fixture
         return new Topic();
     }
 
+    private function createBox(array $row): Box
+    {
+        return new Box();
+    }
+
     private function createSchool(array $row): School
     {
         return new School();
+    }
+
+    private function createUser(array $row): User
+    {
+        $u = new User();
+        $roles = $row['Roles'];
+        if (!empty($roles)) {
+            $u->addRoles(explode(',', $roles));
+        }
+        if (!empty($row['School'])) {
+            $school = $this->om->getRepository(School::class)->find($row['School']);
+            if ($school !== null) {
+                $u->addSchool($school);
+            }
+        }
+
+        return $u;
     }
 
     private function createPeriod(array $row): Period
@@ -171,11 +143,9 @@ class AppFixtures extends Fixture
     private function createBooking(array $row): Booking
     {
         $b = new Booking();
-        $userRepo = $this->om->getRepository(User::class);
-
-        $b->BoxOwner = $userRepo->find($row['BoxOwner']);
-        if ($row['Booker']) {
-            $b->Booker = $userRepo->find($row['Booker']);
+        $b->BoxOwner = $this->om->getRepository(User::class)->find($row['BoxOwner']);
+        if (!empty($row['Booker'])) {
+            $b->Booker = $this->om->getRepository(User::class)->find($row['Booker']);
         }
 
         return $b;
@@ -183,39 +153,21 @@ class AppFixtures extends Fixture
 
     private function createItem(array $row): Item
     {
-        $i = new Item();
-
-        $i->OrderInfo = json_decode($row['OrderInfo'], associative: true);
-        $i->StaffInfo = json_decode($row['StaffInfo'], associative: true);
-
-        return $i;
+        return new Item();
     }
 
     private function createInventory(array $row): Inventory
     {
-        $i = new Inventory();
-        $itemRepo = $this->om->getRepository(Item::class);
-        $i->Item = $itemRepo->find($row['Item']);
-
-        $topicRepo = $this->om->getRepository(Topic::class);
-        $i->Topic = $topicRepo->find($row['Topic']);
-
-        $i->InventoryType = InventoryType::from((int)$row['InventoryType']);
-
-        return $i;
+        return new Inventory();
     }
 
     private function createBoxStatusUpdate(array $row): BoxStatusUpdate
     {
-        $s = new BoxStatusUpdate();
-        $s->Type = UpdateType::from($row['Type']);
+        $b = new BoxStatusUpdate();
 
-        return $s;
-    }
+        $b->Type = UpdateType::from($row['Type']);
 
-    private function createInventoryStatusUpdate(array $row): InventoryStatusUpdate
-    {
-        return new InventoryStatusUpdate();
+        return $b;
     }
 
     private function createCourseRegistration(array $row): CourseRegistration
@@ -223,49 +175,49 @@ class AppFixtures extends Fixture
         return new CourseRegistration();
     }
 
-    // ##############################################################################
+    private function createInventoryStatusUpdate(array $row): InventoryStatusUpdate
+    {
+        return new InventoryStatusUpdate();
+    }
+
 
     private function combineManyToMany(array $row, string $table): void
     {
         switch ($table) {
             case 'boxes_bookings':
-                /** @var BoxRepository $boxRepo */
-                $boxRepo = $this->om->getRepository(Box::class);
-                /** @var BookingRepository $bookingRepo */
-                $bookingRepo = $this->om->getRepository(Booking::class);
-                $box = $boxRepo->find($row['Box']);
-                $booking = $bookingRepo->find($row['Booking']);
-                if ($booking !== null) {
-                    $box->addBooking($booking);
-                }
-
+//                /** @var VisitRepository $visitRepo */
+//                $visitRepo = $this->om->getRepository(Visit::class);
+//                /** @var UserRepository $userRepo */
+//                $userRepo = $this->om->getRepository(User::class);
+//                $v = $visitRepo->find($row['Visit']);
+//                $u = $userRepo->find($row['User']);
+//                if ($u !== null) {
+//                    $v->addColleague($u);
+//                }
                 break;
         }
     }
 
-    private function setValues($object, $row, $exceptions = []): void
+    private function setStandardValues($object, $row, $exceptions = []): void
     {
-        $this->setShortToLongArray();   // =>  ['User' => '\App\Entity\User', ...]
-
+        $this->setShortToLongArray();
         $shortNames = array_keys($this->shortToLong);
 
-
         foreach ($row as $header => $value) {
-            if (self::isIgnored($header) || in_array($header, $exceptions, true)) {
+//            echo $header;
+            if ((string)$header === '' || self::isIgnored($header) || in_array($header, $exceptions, true)) {
                 continue;
             }
             if (in_array($header, $shortNames, true)) {
-
                 $repo = $this->om->getRepository($this->shortToLong[$header]);
                 if ($value !== null) {
                     $value = $repo->find($value);
                 }
-
             }
             if (in_array($header, self::$convertToDate, true)) {
-                $value = empty($value) ? null : new Carbon($value);
+                $value = empty($value) ? null : new DateTime($value);
             }
-            $object->$header = $value;  // automatically uses setter
+            $object->$header = $value;
         }
     }
 
@@ -280,10 +232,9 @@ class AppFixtures extends Fixture
             return;
         }
         foreach (self::$convertToEntity as $val) {
-            $key = (new ReflectionClass($val))->getShortName();
+            $key = new ReflectionClass($val)->getShortName();
             $this->shortToLong[$key] = $val;
         }
     }
-
 
 }

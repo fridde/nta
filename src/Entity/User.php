@@ -49,9 +49,9 @@ class User implements UserInterface
         }
     }
 
-    #[ORM\ManyToOne(targetEntity: School::class, inversedBy: "Users")]
+    #[ORM\ManyToMany(targetEntity: School::class, inversedBy: "Users")]
     #[ConvertToEntityFirst]
-    public School $School;
+    public Collection $Schools;
 
     #[ORM\OneToMany(targetEntity: Booking::class, mappedBy: "BoxOwner")]
     public Collection $Bookings;
@@ -65,17 +65,59 @@ class User implements UserInterface
 
     public function __construct()
     {
+        $this->Schools = new Coll();
         $this->Bookings = new Coll();
+        $this->Qualifications = new Coll();
     }
 
     public function __toString(): string
     {
-        return $this->FullName . ' [' .  strtoupper($this->School) . ']';
+        $schools = $this->Schools->map(fn(School $s) => (string) $s)->toArray();
+
+        return $this->FullName . ' [' . implode(', ', $schools) . ']';
     }
 
     public function hasSchool(School $school): bool
     {
-        return $this->School->equals($school);
+        return $this->Schools->exists(fn(int $i, School $s) => $s->equals($school));
+    }
+
+    public function addSchool(School $school): void
+    {
+        if (!$this->hasSchool($school)) {
+            $this->Schools->add($school);
+        }
+    }
+
+    public function removeSchool(School $school): void
+    {
+        $toRemove = $this->Schools->filter(fn(School $s) => $s->equals($school));
+        foreach ($toRemove as $s) {
+            $this->Schools->removeElement($s);
+        }
+    }
+
+    public function sharesSchoolWith(self $other): bool
+    {
+        foreach ($this->Schools as $school) {
+            if ($other->hasSchool($school)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function getFirstSchool(): ?School
+    {
+        $school = $this->Schools->first();
+
+        return $school instanceof School ? $school : null;
+    }
+
+    public function getSchoolNames(): string
+    {
+        return implode(', ', $this->Schools->map(fn(School $s) => $s->Name)->toArray());
     }
 
     public function getQualificationsAsArray(): array
@@ -97,6 +139,13 @@ class User implements UserInterface
         $roles->add($role->value);
 
         $this->Roles = $roles->unique()->toArray();
+    }
+
+    public function addRoles(array $roles): void
+    {
+        foreach ($roles as $role) {
+            $this->addRole(Role::tryFrom($role));
+        }
     }
 
     // methods below required by UserInterface

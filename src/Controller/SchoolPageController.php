@@ -17,7 +17,7 @@ class SchoolPageController extends AbstractController
 {
 
     public function __construct(
-        private RepoContainer $rc
+        private readonly RepoContainer $rc
     )
     {
     }
@@ -31,9 +31,10 @@ class SchoolPageController extends AbstractController
 
         $qualifications = $this->rc->getQualificationRepo()->forUsers($users)->getMatching();
 
-        $courseRegistrations = $this->rc->getCourseRegistrationRepo()->forUsers($users)->getMatching();
-        $courseRegistrations = CourseRegistrationRepository::removeAlreadyQualified($courseRegistrations, $qualifications);
-        $courseRegistrations = CourseRegistrationRepository::splitByTopic($courseRegistrations);
+        $courseRegistrations = $this->rc->getCourseRegistrationRepo()->forUsers($users)->getMatching()
+                |> (fn($x) => CourseRegistrationRepository::removeAlreadyQualified($x, $qualifications))
+                |> CourseRegistrationRepository::splitByTopic(...);
+
 
         $bookings = $this->rc->getBookingRepo()->getBookingsFromSchool($school);
         $bookings = BookingRepository::splitByPeriod($bookings);

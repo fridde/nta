@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Entity\User;
 use App\Security\Key\ApiKeyManager;
 use App\Security\Key\Key;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -31,24 +32,20 @@ class AuthKeyAuthenticator extends AbstractAuthenticator implements Authenticati
         $this->key = $this->akm->createKeyFromGivenString($this->akm->getKeyCodeFromRequest());
     }
 
+    public function supports(Request $request): ?bool
+    {
+        return $this->key->isValidType();
+    }
+
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        $request->getSession()->set('request_url', $request->getUri());
-        $url = $this->router->generate('connect_via_azure');
+        $params = array_merge($request->query->all(), ['redirect' => $request->getUri()]);
+        $url = $this->router->generate('enter_mail', $params);
 
         return new RedirectResponse($url, Response::HTTP_TEMPORARY_REDIRECT);
     }
 
-    public function supports(Request $request): ?bool
-    {
-        if ($request->attributes->get('_route') === 'connect_azure_check') {
-            // we don't want to end up in a loop of "bad but existing cookie" ->
-            // check microsoft login -> come back and cookie is checked again and rejected
-            return false;
-        }
 
-        return $this->key->isPopulated();
-    }
 
     public function authenticate(Request $request): Passport
     {
@@ -68,15 +65,38 @@ class AuthKeyAuthenticator extends AbstractAuthenticator implements Authenticati
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
+        /** @var User $user */
+        $user = $token->getUser();
+        if ($this->key->isType(Key::TYPE_LOGIN)) {
+            $params = $request->query->all();
+            unset($params['key']);
+
+            $newUrl = $request->getPathInfo();
+            if (!empty($params)) {
+                $newUrl .= '?' . http_build_query($params);
+            }
+
+            $response = new RedirectResponse($newUrl);
+            $cookie = $this->AuthUtil->createCookieWithAuthKey($user);
+            $response->headers->setCookie($cookie);
+            return $response;
+        }
         return null;
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {
-        $redirectResponse = new RedirectResponse($request->getRequestUri());
-        $redirectResponse->headers->clearCookie('key');
+        if ($this->key->isType(Key::TYPE_COOKIE)) {
+            $redirectResponse = new RedirectResponse($request->getRequestUri());
+            $redirectResponse->headers->clearCookie('key');
 
-        return $redirectResponse;
+            return $redirectResponse;
+        }
+        if ($this->key->isType(Key::TYPE_LOGIN)) {
+            return new RedirectResponse($this->router->generate('outdated login link')); // TODO: create this page
+        }
+
+        return new Response('The key provided was not valid');
     }
 
 

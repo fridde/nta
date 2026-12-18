@@ -9,7 +9,7 @@ use Doctrine\Common\Collections\Collection;
 class Coll extends ArrayCollection
 {
 
-    public function __construct(array|Collection $elements = null)
+    public function __construct(array|Collection|null $elements = null)
     {
         if ($elements === null) {
             $elements = [];
@@ -20,7 +20,7 @@ class Coll extends ArrayCollection
         parent::__construct($elements);
     }
 
-    public static function create(array|Collection $elements = null): self
+    public static function create(array|Collection|null $elements = null): self
     {
         return new self($elements);
     }
@@ -43,7 +43,7 @@ class Coll extends ArrayCollection
         return $this->createFrom(array_merge($this->toArray(), $collection->toArray()));
     }
 
-    public function attachTo(int|string $key, Coll $collection): self
+    public function attachTo(int|string $key, self $collection): self
     {
         $innerArray = $this->get($key);
         if (!($innerArray instanceof self)) {
@@ -54,7 +54,7 @@ class Coll extends ArrayCollection
         return $this;
     }
 
-    public function attachArray(array $array = null): self
+    public function attachArray(?array $array = null): self
     {
         $array ??= [];
 
@@ -97,7 +97,9 @@ class Coll extends ArrayCollection
 
     public function reverse(): self
     {
-        return $this->createFrom(array_reverse($this->toArray()));
+        return $this->toArray()
+                |> array_reverse(...)
+                |> $this(...);
     }
 
     public function isNotEmpty(): bool
@@ -122,7 +124,7 @@ class Coll extends ArrayCollection
 
     public function withKey(int|string|callable $keyFunction): self
     {
-        $fn = (is_callable($keyFunction) ? Closure::fromCallable($keyFunction) : fn($v) => $v[$keyFunction]);
+        $fn = (is_callable($keyFunction) ? $keyFunction(...) : fn($v) => $v[$keyFunction]);
         $keys = $this->map($fn)->toArray();
 
         return $this->createFrom(array_combine($keys, $this->toArray()));
@@ -135,7 +137,7 @@ class Coll extends ArrayCollection
         return $key === false ? null : $key;
     }
 
-    public function searchAll(mixed $value): Coll
+    public function searchAll(mixed $value): self
     {
         $keys = array_keys($this->toArray(), $value, true);
 
