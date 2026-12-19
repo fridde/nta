@@ -6,27 +6,44 @@
 
 {% block content %}
     <div class="d-flex justify-content-center">
-        <div class="col-12 col-md-8 col-lg-5 mt-4" id="register-user" data-user="{{ user|json_encode }}">
+        <div
+                class="col-12 col-md-8 col-lg-5 mt-4"
+                id="register-user"
+                data-user="{{ user|json_encode }}"
+                {{ stimulus_controller('register', {
+                    registerUrl: path('register_submit'),
+                    confirmationUrl: url('confirm_registration'),
+                }) }}
+        >
             <h1 class="mb-4">Hej!</h1>
 
             <div class="mb-3">
                 <label for="register-first-name" class="form-label">Förnamn</label>
-                <input type="text" class="form-control" id="register-first-name" name="FirstName" required>
+                <input type="text" class="form-control" id="register-first-name" name="FirstName" required
+                       {{ stimulus_target('register', 'firstName') }}>
             </div>
             <div class="mb-3">
                 <label for="register-last-name" class="form-label">Efternamn</label>
-                <input type="text" class="form-control" id="register-last-name" name="LastName" required>
+                <input type="text" class="form-control" id="register-last-name" name="LastName" required
+                       {{ stimulus_target('register', 'lastName') }}>
             </div>
             <div class="mb-4">
                 <label for="register-school-selector" class="form-label">Vilken skola tillhör du?</label>
-                <select class="form-select" id="register-school-selector">
+                <select class="form-select" id="register-school-selector"
+                        {{ stimulus_target('register', 'school') }}>
                     {% for school in schools %}
                         <option value="{{ school.id }}">{{ school.Name }}</option>
                     {% endfor %}
                 </select>
             </div>
             <div class="d-grid">
-                <button class="btn btn-primary" id="register-user-button" type="submit">Registrera</button>
+                <button
+                        class="btn btn-primary"
+                        id="register-user-button"
+                        type="button"
+                        {{ stimulus_action('register', 'register', 'click') }}
+                        {{ stimulus_target('register', 'submit') }}
+                >Registrera</button>
             </div>
         </div>
     </div>

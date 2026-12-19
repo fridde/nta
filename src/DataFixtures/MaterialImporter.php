@@ -101,7 +101,9 @@ class MaterialImporter
     {
 
         $return = ['ntm' => array_map(
-            fn(string $v) => mb_strtolower(trim(str_replace('-', '', $v))),
+            fn(string $v) => str_replace('-', '', $v)
+                    |> trim(...)
+                    |> mb_strtolower(...),
             explode(';', $ntMateriel)
         )];
         if($orderInfo !== ""){

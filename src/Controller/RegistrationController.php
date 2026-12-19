@@ -2,11 +2,15 @@
 
 namespace App\Controller;
 
+use App\Entity\User;
+use App\Enums\Role;
 use App\Security\AuthenticationUtils;
 use App\Security\Key\Key;
 use App\Utils\RepoContainer;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -32,7 +36,7 @@ final class RegistrationController extends AbstractController
     }
 
 
-    #[Route('/register', name: 'register')]
+    #[Route('/register', name: 'register', methods: ['GET'])]
     #[Template('register.html.twig')]
     public function registerForm(): array
     {
@@ -40,6 +44,63 @@ final class RegistrationController extends AbstractController
         $data['schools'] = $this->rc->getSchoolRepo()->getActiveSchools();
 
         return $data;
+    }
+
+    #[Route('/register', name: 'register_submit', methods: ['POST'])]
+    public function register(Request $request): JsonResponse
+    {
+        $session = $this->requestStack->getSession();
+        $sessionUser = json_decode($session->get('user_data', '{}'), true) ?: [];
+        $userData = $request->getPayload()->all('user_data');
+
+        $mail = trim((string) ($sessionUser['Mail'] ?? $userData['Mail'] ?? ''));
+        $firstName = trim((string) ($userData['FirstName'] ?? '')) ?: trim((string) ($sessionUser['FirstName'] ?? ''));
+        $lastName = trim((string) ($userData['LastName'] ?? '')) ?: trim((string) ($sessionUser['LastName'] ?? ''));
+        $schools = $userData['Schools'] ?? $userData['School'] ?? null;
+        $schoolId = is_array($schools) ? reset($schools) : $schools;
+
+        if ($mail === '' || $firstName === '' || $lastName === '') {
+            return $this->registrationError('Förnamn, efternamn och mejladress krävs.');
+        }
+
+        if (is_array($schools) && count($schools) !== 1) {
+            return $this->registrationError('Välj en skola.');
+        }
+
+        $school = $schoolId ? $this->rc->getSchoolRepo()->find($schoolId) : null;
+        if ($school === null) {
+            return $this->registrationError('Välj en giltig skola.');
+        }
+
+        if ($this->rc->getUserRepo()->findOneByMail($mail) !== null) {
+            return $this->registrationError(sprintf('En användare med mejladress "%s" finns redan i databasen.', $mail), Response::HTTP_CONFLICT);
+        }
+
+        $user = new User();
+        $user->FirstName = $firstName;
+        $user->LastName = $lastName;
+        $user->Mail = $mail;
+        $user->addSchool($school);
+
+        $em = $this->rc->getEntityManager();
+        $em->persist($user);
+        try {
+            $em->flush();
+        } catch (UniqueConstraintViolationException) {
+            return $this->registrationError(sprintf('En användare med mejladress "%s" finns redan i databasen.', $mail), Response::HTTP_CONFLICT);
+        }
+
+        $session->remove('user_data');
+
+        return new JsonResponse([
+            'success' => true,
+            'redirect' => $this->router->generate('confirm_registration'),
+        ]);
+    }
+
+    private function registrationError(string $message, int $status = Response::HTTP_BAD_REQUEST): JsonResponse
+    {
+        return new JsonResponse(['error' => $message], $status);
     }
 
     #[Route('/confirm-registration', name: 'confirm_registration')]
@@ -81,6 +142,10 @@ final class RegistrationController extends AbstractController
         if($user === null){
             $this->requestStack->getSession()->set('user_data', json_encode(['Mail' => $mailAdress]));
             return $this->redirectToRoute('register');
+        }
+
+        if (!in_array(Role::ACTIVE_USER->value, $user->getRoles(), true)) {
+            return $this->redirectToRoute('register_pending');
         }
 
         $params = [

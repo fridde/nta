@@ -34,8 +34,8 @@ class BookingFormController extends AbstractController
     public function bookBox(Request $request): array|RedirectResponse
     {
         /** @var User $user */
-//        $user = $this->getUser();
-        $user = $this->rc->getUserRepo()->find(3); // debugging: lars wikström, GALA
+        $user = $this->getUser();
+//        $user = $this->rc->getUserRepo()->find(3); // debugging: lars wikström, GALA
         $school = $user->getFirstSchool();
         $users = $this->rc->getUserRepo()->hasSchool($school)->getMatching()->toArray();
         $futurePeriods = $this->rc->getPeriodRepo()->getFuturePeriods();

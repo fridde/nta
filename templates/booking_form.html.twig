@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block body %}
+{% block content %}
     <span id="boxes-left" class="visually-hidden" data-boxes-left="{{ boxes_left|json_encode }}"></span>
     <div
             {{ stimulus_controller('bookingform') }}

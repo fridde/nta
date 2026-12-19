@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block body %}
+{% block content %}
     <span id="qualifications" class="visually-hidden" data-qualifications="{{ qualifications|json_encode }}"></span>
     <div
             {{ stimulus_controller('courseregistrationform') }}
