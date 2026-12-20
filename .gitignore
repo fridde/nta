@@ -23,3 +23,8 @@
 !.gitkeep
 /src/DataFixtures/test_data_nta.ods
 /.junie/
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###

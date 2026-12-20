@@ -128,6 +128,11 @@ class User implements UserInterface
         return array_combine($keys, $this->Qualifications->toArray());
     }
 
+    public function hasQualificationForTopic(Topic $topic): bool
+    {
+        return $this->Qualifications->exists(fn(int $i, Qualification $q) => $q->Topic === $topic);
+    }
+
     public function addQualification(Qualification $Qualification): void
     {
         $this->Qualifications->add($Qualification);

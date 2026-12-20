@@ -13,6 +13,7 @@ use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints as Assert;
 
 class BoxBookingFormType extends AbstractType
 {
@@ -28,7 +29,8 @@ class BoxBookingFormType extends AbstractType
                 'label' => 'Termin',
                 'class' => Period::class,
                 'choices' => $options['periods'],
-                'attr' => ['data-action' => 'bookingform#updateTopicsAvailable']
+                'attr' => ['data-action' => 'bookingform#updateTopicsAvailable'],
+                'constraints' => [new Assert\NotNull()],
             ])
             ->add('Topic', EntityType::class, [
                 'label' => 'Tema',
@@ -37,24 +39,33 @@ class BoxBookingFormType extends AbstractType
                 'placeholder' => '---Välj tema---',
                 'choice_attr' => fn(Topic $t) => $boxesLeft[$closestPeriod->id][$t->id] === 0 ? ['disabled' => 'disabled'] : [],
                 'attr' => ['data-bookingform-target' => 'topicSelector' ],
-                'help' => 'Om ett tema inte går att välja beror det på att det inte finns tillräckligt med lådor kvar.'
+                'help' => 'Om ett tema inte går att välja beror det på att det inte finns tillräckligt med lådor kvar.',
+                'constraints' => [new Assert\NotNull()],
             ])
             ->add('BoxOwner', EntityType::class, [
                 'label' => 'Pedagog som ska ha lådan',
                 'placeholder' => '---Välj lärare---',
                 'class' => User::class,
                 'choices' => $options['users'],
+                'constraints' => [new Assert\NotNull()],
             ])
             ->add('NrBoxes', IntegerType::class, [
                 'label' => 'Antal lådor',
                 'data' => 1,
+                'empty_data' => 0,
+                'constraints' => [new Assert\Positive()],
             ])
             ->add('NrStudents', IntegerType::class, [
                 'label' => 'Antal elever som ska nyttja lådan/lådorna',
                 'help' => 'För hur många elever ska materialet i dessa lådor (eller denna låda) räcka?',
                 'data' => 30,
+                'empty_data' => 0,
+                'constraints' => [new Assert\Positive()],
             ])
-            ->add('Send', SubmitType::class, ['label' => 'Boka']);
+            ->add('Send', SubmitType::class, [
+                'label' => 'Boka',
+                'attr' => ['data-action' => 'bookingform#checkQualification'],
+            ]);
     }
 
     public function configureOptions(OptionsResolver $resolver): void

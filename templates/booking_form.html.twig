@@ -5,7 +5,35 @@
     <div
             {{ stimulus_controller('bookingform') }}
             data-bookingform-boxesleft-value="{{ boxes_left|json_encode }}"
+            data-bookingform-qualifications-value="{{ qualifications|default({})|json_encode }}"
+            data-bookingform-show-qualification-modal-value="{{ show_qualification_modal|default(false) ? 'true' : 'false' }}"
     >
         {{ form(form) }}
+
+        <dialog class="p-4 border rounded shadow" {{ stimulus_target('bookingform', 'dialog') }}>
+            <h2 class="h4">Behörighet saknas</h2>
+            <p>
+                <strong {{ stimulus_target('bookingform', 'userName') }}></strong>
+                saknar behörighet för temat
+                <strong {{ stimulus_target('bookingform', 'topicName') }}></strong>.
+            </p>
+            <p>Vill du registrera pedagogen på kursen i temat för att slutföra bokningen?</p>
+            <div class="d-flex justify-content-end gap-2">
+                <button
+                        type="button"
+                        class="btn btn-secondary"
+                        {{ stimulus_action('bookingform', 'cancelQualification') }}
+                >
+                    Avbryt
+                </button>
+                <button
+                        type="button"
+                        class="btn btn-primary"
+                        {{ stimulus_action('bookingform', 'registerForCourse') }}
+                >
+                    Registrera på kurs
+                </button>
+            </div>
+        </dialog>
     </div>
 {% endblock %}

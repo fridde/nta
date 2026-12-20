@@ -49,7 +49,12 @@ class Booking
 
     public function addBox(Box $box): void
     {
-        $this->Boxes->add($box);
+        if (!$this->Boxes->contains($box)) {
+            $this->Boxes->add($box);
+        }
+        if (!$box->Bookings->contains($this)) {
+            $box->addBooking($this);
+        }
     }
 
 }

@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\Booking;
 use App\Entity\Box;
+use App\Entity\CourseRegistration;
 use App\Entity\Period;
 use App\Entity\Topic;
 use App\Entity\User;
@@ -17,7 +18,6 @@ use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 class BookingFormController extends AbstractController
@@ -42,6 +42,7 @@ class BookingFormController extends AbstractController
 
         $boxesLeft = $this->getBoxesLeft($futurePeriods);
         $nrBoxesLeft = $this->calculateNrOfBoxesLeft($boxesLeft);
+        $qualifications = $this->getQualificationsByUser($users);
 
         $booking = new Booking();
         $booking->Period = $this->rc->getPeriodRepo()->getCurrentPeriod();
@@ -56,13 +57,24 @@ class BookingFormController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var Booking $thisBooking */
             $thisBooking = $form->getData();
+            if (!$thisBooking->BoxOwner->hasQualificationForTopic($thisBooking->Topic)) {
+                if (!$request->request->getBoolean('register_for_course')) {
+                    return [
+                        'form' => $form,
+                        'boxes_left' => $nrBoxesLeft,
+                        'qualifications' => $qualifications,
+                        'show_qualification_modal' => true,
+                    ];
+                }
+                $this->registerUserForCourse($thisBooking->BoxOwner, $thisBooking->Topic);
+            }
             $nrBoxes = $nrBoxesLeft[$thisBooking->Period->id][$thisBooking->Topic->id];
             if($thisBooking->NrBoxes > $nrBoxes){
                 throw new \Exception('Det finns inte så många lådor som du vill ha!');
             }
             $boxesForTopic = $boxesLeft[$thisBooking->Period->id][$thisBooking->Topic->id];
-            foreach(range(1, $thisBooking->NrBoxes) as $boxCount){
-                $thisBooking->addBox($boxesForTopic[$boxCount]);
+            foreach (array_slice($boxesForTopic, 0, $thisBooking->NrBoxes) as $box) {
+                $thisBooking->addBox($box);
             }
             $this->em->persist($thisBooking);
             $this->em->flush();
@@ -70,7 +82,43 @@ class BookingFormController extends AbstractController
             return $this->redirectToRoute('school_page', ['school' => $school]);
         }
 
-        return ['form' => $form, 'boxes_left' => $nrBoxesLeft];
+        return [
+            'form' => $form,
+            'boxes_left' => $nrBoxesLeft,
+            'qualifications' => $qualifications,
+        ];
+    }
+
+
+    private function registerUserForCourse(User $user, Topic $topic): void
+    {
+        $repo = $this->rc->getCourseRegistrationRepo();
+        if ($repo->findOneBy(['User' => $user, 'Topic' => $topic]) !== null) {
+            return;
+        }
+        $registration = new CourseRegistration();
+        $registration->User = $user;
+        $registration->Topic = $topic;
+        $this->em->persist($registration);
+    }
+
+    /**
+     * @param User[] $users
+     * @return array<int, string[]>
+     */
+    private function getQualificationsByUser(array $users): array
+    {
+        $topics = $this->rc->getTopicRepo()->findAll();
+        $qualifications = [];
+
+        foreach ($users as $user) {
+            $qualifications[$user->id] = array_values(array_map(
+                fn(Topic $topic) => $topic->id,
+                array_filter($topics, fn(Topic $topic) => $user->hasQualificationForTopic($topic))
+            ));
+        }
+
+        return $qualifications;
     }
 
     private function getBoxesLeft(Coll $periods): array

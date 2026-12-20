@@ -23,7 +23,7 @@ readonly class ApiKeyManager
     {
         //$key = new Key();
 
-        return new Key(...explode(Key::SEPARATOR, $givenString));
+        return new Key(...explode(Key::SEPARATOR, $givenString ?? ''));
 
 //        if (!empty($givenString)) {
 //            $parts = explode(Key::SEPARATOR, $givenString);
