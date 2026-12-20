@@ -93,7 +93,14 @@ class AuthKeyAuthenticator extends AbstractAuthenticator implements Authenticati
             return $redirectResponse;
         }
         if ($this->key->isType(Key::TYPE_LOGIN)) {
-            return new RedirectResponse($this->router->generate('outdated login link')); // TODO: create this page
+            $params = $request->query->all();
+            unset($params['key']);
+            $params['redirect'] ??= $request->getUri();
+
+            return new RedirectResponse(
+                $this->router->generate('enter_mail', $params),
+                Response::HTTP_TEMPORARY_REDIRECT,
+            );
         }
 
         return new Response('The key provided was not valid');

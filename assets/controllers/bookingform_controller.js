@@ -2,7 +2,7 @@ import {Controller} from '@hotwired/stimulus';
 
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    static targets = ["topicSelector", "dialog", "userName", "topicName"];
+    static targets = ["topicSelector", "dialog", "userName", "topicName", "boxesWarning"];
 
     static values = {
         boxesleft: Object,
@@ -11,10 +11,19 @@ export default class extends Controller {
     };
 
     connect() {
+        const periodSelect = this.element.querySelector('#box_booking_form_Period');
+        const nrBoxesInput = this.element.querySelector('#box_booking_form_NrBoxes');
+
+        periodSelect?.addEventListener('change', () => this.checkBoxesAvailable());
+        this.topicSelectorTarget?.addEventListener('change', () => this.checkBoxesAvailable());
+        nrBoxesInput?.addEventListener('input', () => this.checkBoxesAvailable());
+
         if (this.showQualificationModalValue) {
             this.prepareQualificationModal();
             this.dialogTarget.showModal();
         }
+
+        this.checkBoxesAvailable();
     }
 
     updateTopicsAvailable(event) {
@@ -27,6 +36,43 @@ export default class extends Controller {
                 option.removeAttribute('disabled');
             }
         }
+        this.checkBoxesAvailable();
+    }
+
+    checkBoxesAvailable() {
+        const periodSelect = this.element.querySelector('#box_booking_form_Period');
+        const topicSelect = this.element.querySelector('#box_booking_form_Topic');
+        const nrBoxesInput = this.element.querySelector('#box_booking_form_NrBoxes');
+
+        if (!periodSelect || !topicSelect || !nrBoxesInput) {
+            return;
+        }
+
+        const periodId = periodSelect.value;
+        const topicId = topicSelect.value;
+        const requested = parseInt(nrBoxesInput.value, 10);
+
+        if (!periodId || !topicId || isNaN(requested) || requested < 1) {
+            this.clearBoxesWarning(nrBoxesInput);
+            return;
+        }
+
+        const available = this.boxesleftValue[periodId]?.[topicId];
+        if (available === undefined || requested <= available) {
+            this.clearBoxesWarning(nrBoxesInput);
+            return;
+        }
+
+        const message = `Det finns inte så många lådor som du vill ha! Endast ${available} lådor finns tillgängliga för detta tema.`;
+        this.boxesWarningTarget.textContent = message;
+        this.boxesWarningTarget.classList.remove('d-none');
+        nrBoxesInput.setCustomValidity(message);
+    }
+
+    clearBoxesWarning(nrBoxesInput) {
+        this.boxesWarningTarget.textContent = '';
+        this.boxesWarningTarget.classList.add('d-none');
+        nrBoxesInput.setCustomValidity('');
     }
 
     checkQualification(event) {

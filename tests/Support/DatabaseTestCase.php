@@ -11,6 +11,7 @@ use App\Entity\School;
 use App\Entity\Topic;
 use App\Entity\User;
 use App\Enums\Role;
+use App\Security\Key\ApiKeyManager;
 use Carbon\Carbon;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -159,6 +160,14 @@ abstract class DatabaseTestCase extends WebTestCase
             'topic' => $topic,
             'boxes' => $boxes,
         ];
+    }
+
+    protected function createKeyStringForUser(string $type, User $user): string
+    {
+        $manager = static::getContainer()->get(ApiKeyManager::class);
+        $key = $manager->createKeyFromValues($type, (string) $user->id);
+
+        return $manager->createCodeStringForKey($key);
     }
 
     protected function submitBookingForm(

@@ -10,6 +10,12 @@
     >
         {{ form(form) }}
 
+        <div
+                class="alert alert-warning d-none"
+                role="alert"
+                {{ stimulus_target('bookingform', 'boxesWarning') }}
+        ></div>
+
         <dialog class="p-4 border rounded shadow" {{ stimulus_target('bookingform', 'dialog') }}>
             <h2 class="h4">Behörighet saknas</h2>
             <p>
