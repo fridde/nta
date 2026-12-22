@@ -1,0 +1,34 @@
+{% extends 'admin/admin_base.html.twig' %}
+
+{% block admin_page_content %}
+    <div
+            {{ stimulus_controller('inventorysort') }}
+            data-inventorysort-list-url-value="/api/get-inventory-list/"
+            data-inventorysort-save-url-value="{{ path('admin_save_inventory_list_order') }}"
+    >
+        <div class="mb-3">
+            <label class="form-label" for="inventory-sort-topic">Tema</label>
+            <select
+                    id="inventory-sort-topic"
+                    class="form-select"
+                    {{ stimulus_target('inventorysort', 'topic') }}
+                    {{ stimulus_action('inventorysort', 'updateInventoryList', 'change') }}
+            >
+                {% for topic in topics %}
+                    <option value="{{ topic.id }}">{{ topic.Name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="mb-3">
+            <button
+                    type="button"
+                    class="btn btn-primary"
+                    {{ stimulus_target('inventorysort', 'saveButton') }}
+                    {{ stimulus_action('inventorysort', 'save') }}
+            >
+                Spara
+            </button>
+        </div>
+        <ul class="list-group" {{ stimulus_target('inventorysort', 'list') }}></ul>
+    </div>
+{% endblock %}

@@ -4,6 +4,8 @@ namespace App\Controller\Admin\Tool;
 
 use App\Controller\Admin\DashboardController;
 use App\Entity\Box;
+use App\Entity\Topic;
+use App\Enums\ListType;
 use App\Enums\UpdateType;
 use App\Kernel;
 use App\Utils\Coll;
@@ -13,6 +15,8 @@ use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfReader\PageBoundaries;
 use Symfony\Bridge\Twig\Attribute\Template;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -57,10 +61,122 @@ class ToolController extends DashboardController
             'counted' => false
         ]];
 
+        $topics = array_values(array_filter(
+            $this->rc->getTopicRepo()->findAll(),
+            fn(Topic $topic): bool => $topic->NeedsBoxes,
+        ));
+
+        return [
+            'topics' => $topics,
+            'rows' => $rows,
+            'list_types' => ListType::cases(),
+        ];
+    }
+
+    #[AdminRoute('/print-checklist', name: 'print_checklist')]
+    public function printChecklist(Request $request): Response
+    {
+        $topicId = $request->query->getString('topic');
+        $topic = $this->rc->getTopicRepo()->find($topicId);
+        if (!$topic instanceof Topic) {
+            return new Response('Temat finns inte.', Response::HTTP_NOT_FOUND);
+        }
+
+        $listTypeName = $request->query->getString('listType');
+        $listType = null;
+        foreach (ListType::cases() as $case) {
+            if ($case->name === $listTypeName) {
+                $listType = $case;
+                break;
+            }
+        }
+        if (!$listType instanceof ListType) {
+            return new Response('Ogiltig listtyp.', Response::HTTP_BAD_REQUEST);
+        }
+
+        $inventory = $this->rc->getInventoryRepo()->getInventoryForTopic($topic);
+        $dir = $this->getParameter('kernel.project_dir');
+        $pdf = new PDF(new Fpdi(), $dir, $this->rc->getInventoryRepo());
+
+        return new Response($pdf->createChecklist($topic, $inventory, $listType), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf(
+                'attachment; filename="checklista-%s-%s.pdf"',
+                $topic->id,
+                strtolower($listType->name),
+            ),
+        ]);
+    }
+
+    #[AdminRoute('/reorder-inventory-list', name: 'reorder_inventory_list')]
+    #[Template('admin/tools/reorder_inventory_list.html.twig')]
+    public function reorderInventoryList(): array
+    {
         return [
             'topics' => $this->rc->getTopicRepo()->findAll(),
-            'rows' => $rows,
         ];
+    }
+
+    #[AdminRoute('/save-inventory-list-order', name: 'save_inventory_list_order', options: ['methods' => ['POST']])]
+    public function saveInventoryListOrder(Request $request): JsonResponse
+    {
+        $payload = json_decode($request->getContent(), true);
+        if (!is_array($payload)) {
+            return $this->jsonError('Ogiltig begäran.');
+        }
+
+        $topicId = $payload['topic'] ?? null;
+        if (!is_string($topicId) || $topicId === '') {
+            return $this->jsonError('Inget tema angivet.');
+        }
+
+        $topic = $this->rc->getTopicRepo()->find($topicId);
+        if (!$topic instanceof Topic) {
+            return $this->jsonError('Temat finns inte.');
+        }
+
+        $inventoryIds = $payload['inventoryIds'] ?? null;
+        if (!is_array($inventoryIds)) {
+            return $this->jsonError('Ingen ordning angiven.');
+        }
+
+        $seen = [];
+        foreach ($inventoryIds as $inventoryId) {
+            if (!is_int($inventoryId) || $inventoryId <= 0 || isset($seen[$inventoryId])) {
+                return $this->jsonError('Ogiltig ordning.');
+            }
+            $seen[$inventoryId] = true;
+        }
+
+        $inventory = $this->rc->getInventoryRepo()->getInventoryForTopic($topic);
+        $inventoryById = [];
+        foreach ($inventory as $entry) {
+            if ($entry->id !== null) {
+                $inventoryById[$entry->id] = $entry;
+            }
+        }
+
+        $existingIds = array_keys($inventoryById);
+        $submittedIds = $inventoryIds;
+        sort($existingIds);
+        sort($submittedIds);
+
+        if ($existingIds !== $submittedIds) {
+            return $this->jsonError('Ordningen matchar inte inventeringslistan.');
+        }
+
+        foreach ($inventoryIds as $rank => $inventoryId) {
+            $inventoryById[$inventoryId]->ListRank = $rank;
+        }
+
+        $this->rc->getEntityManager()->flush();
+
+        return new JsonResponse(['success' => true]);
+    }
+
+    private function jsonError(string $message): JsonResponse
+    {
+        return new JsonResponse(['error' => $message], Response::HTTP_BAD_REQUEST);
     }
 
     #[Route('/admin/create-invoice')]

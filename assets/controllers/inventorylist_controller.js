@@ -4,7 +4,16 @@ import Req from "Req";
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
 
-    static targets = ['table'];
+    static targets = ['table', 'topic', 'listType'];
+    static values = {printUrl: String};
+
+    printChecklist() {
+        const params = new URLSearchParams({
+            topic: this.topicTarget.value,
+            listType: this.listTypeTarget.value,
+        });
+        window.location.href = `${this.printUrlValue}?${params.toString()}`;
+    }
 
     updateInventoryList(event) {
         Req.create()

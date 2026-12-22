@@ -62,6 +62,8 @@ class AdminApiController extends AbstractController
     {
         $data = $this->rc->getInventoryRepo()->getInventoryForTopic($topic);
         $rows = $data->map(fn(Inventory $i) => [
+            'id' => $i->id,
+            'label' => $i->Item->DetailedLabel,
             'desc' => $i->Item->getMostSimpleLabel(),
             'amount' => $i->Quantity,
             'comment' => $i->Item->UserInfo,

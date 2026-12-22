@@ -38,3 +38,7 @@
 input:invalid:not(:placeholder-shown) {
     border: red solid 3px;
 }
+
+.sortable-inventory-item {
+    cursor: grab;
+}

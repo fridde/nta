@@ -1,13 +1,27 @@
 {% extends 'admin/admin_base.html.twig' %}
 
 {% block admin_page_content %}
-    <div {{ stimulus_controller('inventorylist') }}>
+    <div {{ stimulus_controller('inventorylist', {printUrl: path('admin_print_checklist')}) }}>
         <div>
-            <select id="topic-selector" {{ stimulus_action('inventorylist', 'updateInventoryList') }}>
+            <label for="topic-selector">Tema</label>
+            <select id="topic-selector" {{ stimulus_target('inventorylist', 'topic') }} {{ stimulus_action('inventorylist', 'updateInventoryList') }}>
                 {% for topic in topics %}
                     <option value="{{ topic.id }}">{{ topic.Name }}</option>
                 {% endfor %}
             </select>
+        </div>
+        <div>
+            <label for="list-type-selector">Listtyp</label>
+            <select id="list-type-selector" {{ stimulus_target('inventorylist', 'listType') }}>
+                {% for type in list_types %}
+                    <option value="{{ type.name }}">{{ type.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <button type="button" class="btn btn-primary" {{ stimulus_action('inventorylist', 'printChecklist') }}>
+                Create PDF
+            </button>
         </div>
         <div>
             <table >

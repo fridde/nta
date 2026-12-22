@@ -37,7 +37,8 @@ class DashboardController extends AbstractDashboardController
         'routes' => [
             ['Lådstatus', 'box', 'admin_show_box_status'],
             ['Uppdatera lådstatus', 'truck-loading', 'admin_update_box_status'],
-            ['Skapa inventeringslista', 'clipboard-list', 'admin_create_box_inventory'],
+            ['Skriv ut checklista', 'clipboard-list', 'admin_create_box_inventory'],
+            ['Sortera om inventeringslista', 'sort-amount-down', 'admin_reorder_inventory_list'],
         ]
     ];
 
