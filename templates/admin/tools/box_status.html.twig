@@ -2,6 +2,23 @@
 
 {% block admin_page_content %}
 
+    <form
+            method="get"
+            action="{{ path('admin_show_box_status') }}"
+            class="mb-3"
+            {{ stimulus_controller('boxstatus') }}
+    >
+        <label class="form-label" for="box-status-date">Datum</label>
+        <input
+                type="date"
+                id="box-status-date"
+                name="date"
+                class="form-control"
+                value="{{ selected_date }}"
+                {{ stimulus_action('boxstatus', 'submit', 'change') }}
+        >
+    </form>
+
     <table>
     {% for box in boxes %}
         <tr>

@@ -126,7 +126,7 @@ final class PrintChecklistTest extends DatabaseTestCase
             $pdf = (string) $response->getContent();
             $this->assertStringStartsWith('%PDF', $pdf);
             $this->assertSame(1, preg_match_all('/\/Type\s*\/Page[^s]/', $pdf));
-            $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0\s+0\s+595\.28\s+841\.89\s*\]/', $pdf);
+            $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+595\.27\d*\s+841\.89\d*\s*\]/', $pdf);
         }
     }
 
@@ -152,8 +152,33 @@ final class PrintChecklistTest extends DatabaseTestCase
         $text = $this->pdfText((string) $this->client->getResponse()->getContent());
         $this->assertAppearsInOrder($text, ['Simple B', '12', 'Övrig info', 'Simple A', '7', 'Räknas', 'Simple C', '3', 'Ej räknad']);
         $this->assertStringNotContainsString('Detailed A', $text);
-        $this->assertMatchesRegularExpression('/0\.000 g\n[^\n]* re B/', $text);
-        $this->assertMatchesRegularExpression('/1\.000 1\.000 1\.000 rg\n[^\n]* re B/', $text);
+        $this->assertMatchesRegularExpression('/0\.000000 0\.000000 0\.000000 rg\n.*?h f/s', $text);
+        $this->assertMatchesRegularExpression('/1\.000000 1\.000000 1\.000000 rg\n.*?h f/s', $text);
+    }
+
+    public function testInventoryTextIsDrawnInBlackAfterFilledCells(): void
+    {
+        $school = $this->createSchool('SCH1', 'Test School');
+        $admin = $this->createUser('admin@example.com', [$school], [Role::ADMIN]);
+        $topic = $this->createTopic('tema1');
+
+        $itemA = $this->createItem('aaa', 'Detailed A', 'Räknad rad', userInfo: 'Räknas');
+        $itemB = $this->createItem('bbb', 'Detailed B', 'Rad efter vit ruta', userInfo: 'Övrig info');
+        $itemC = $this->createItem('ccc', 'Detailed C', 'Rad efter svart ruta', userInfo: 'Ej räknad');
+
+        $this->createInventory($itemA, $topic, InventoryType::BOX, 7, 0);
+        $this->createInventory($itemB, $topic, InventoryType::BOX, 3, 1);
+        $this->createInventory($itemC, $topic, InventoryType::BOX, 1, 2);
+        $this->em->flush();
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/admin/print-checklist?topic=tema1&listType=INVENTERING');
+
+        $this->assertResponseIsSuccessful();
+        $pdf = (string) $this->client->getResponse()->getContent();
+        $text = $this->pdfText($pdf);
+        $this->assertAppearsInOrder($text, ['Räknad rad', 'Rad efter vit ruta', 'Rad efter svart ruta']);
+        $this->assertAllTextDrawnInBlack($pdf);
     }
 
     public function testPlockListIsRankedByPlacementAndShowsOtherTopics(): void
@@ -237,6 +262,69 @@ final class PrintChecklistTest extends DatabaseTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
     }
 
+    public function testSwedishCharactersAreRenderedInChecklist(): void
+    {
+        $school = $this->createSchool('SCH1', 'Test School');
+        $admin = $this->createUser('admin@example.com', [$school], [Role::ADMIN]);
+        $topic = $this->createTopic('tema1');
+        $item = $this->createItem('abc', 'ÅÄÖ åäö', 'Föremål åäö', userInfo: 'Räknas åäö');
+        $this->createInventory($item, $topic, InventoryType::BOX, 2, 0);
+        $this->em->flush();
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/admin/print-checklist?topic=tema1&listType=INVENTERING');
+
+        $this->assertResponseIsSuccessful();
+        $text = $this->pdfText((string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('Föremål åäö', $text);
+        $this->assertStringContainsString('Räknas åäö', $text);
+    }
+
+    public function testInvoiceEndpointReturnsValidPdfWithOverlaidFields(): void
+    {
+        $school = $this->createSchool('SCH1', 'Test School');
+        $admin = $this->createUser('admin@example.com', [$school], [Role::ADMIN]);
+        $this->em->flush();
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/admin/create-invoice');
+
+        $this->assertResponseIsSuccessful();
+        $response = $this->client->getResponse();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $pdf = (string) $response->getContent();
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertSame(1, preg_match_all('/\/Type\s*\/Page[^s]/', $pdf));
+        $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+595\.27\d*\s+841\.89\d*\s*\]/', $pdf);
+
+        $text = $this->pdfText($pdf);
+        $this->assertStringContainsString('2024-11-14', $text);
+        $this->assertStringContainsString('2 st', $text);
+        $this->assertStringContainsString('7500', $text);
+    }
+
+    public function testAddressLabelsEndpointReturnsValidPdfWithLabels(): void
+    {
+        $school = $this->createSchool('SCH1', 'Test School');
+        $admin = $this->createUser('admin@example.com', [$school], [Role::ADMIN]);
+        $this->em->flush();
+
+        $this->client->loginUser($admin);
+        $this->client->request('GET', '/admin/create-address-labels');
+
+        $this->assertResponseIsSuccessful();
+        $response = $this->client->getResponse();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $pdf = (string) $response->getContent();
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertSame(2, preg_match_all('/\/Type\s*\/Page[^s]/', $pdf));
+
+        $text = $this->pdfText($pdf);
+        $this->assertStringContainsString('Hans Bergsson', $text);
+        $this->assertStringContainsString('Steningehöjdens skola', $text);
+        $this->assertStringContainsString('KF:01:A', $text);
+    }
+
     public function testNonAdminCannotAccessPageOrPrintChecklist(): void
     {
         $school = $this->createSchool('SCH1', 'Test School');
@@ -253,6 +341,40 @@ final class PrintChecklistTest extends DatabaseTestCase
 
         $this->client->request('GET', '/admin/print-checklist?topic=tema1&listType=PACK');
         $this->assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+    }
+
+    private function assertAllTextDrawnInBlack(string $pdf): void
+    {
+        $content = '';
+        if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $matches) !== false) {
+            foreach ($matches[1] as $chunk) {
+                $decoded = @gzuncompress($chunk);
+                if ($decoded !== false) {
+                    $content .= $decoded . "\n";
+                }
+            }
+        }
+
+        $fill = [0.0, 0.0, 0.0];
+        $stack = [];
+        foreach (preg_split('/\R/', $content) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === 'q') {
+                $stack[] = $fill;
+                continue;
+            }
+            if ($line === 'Q') {
+                $fill = $stack === [] ? [0.0, 0.0, 0.0] : array_pop($stack);
+                continue;
+            }
+            if (preg_match('/^([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+rg$/', $line, $match) === 1) {
+                $fill = [(float)$match[1], (float)$match[2], (float)$match[3]];
+                continue;
+            }
+            if (str_contains($line, 'Tj') || str_contains($line, 'TJ')) {
+                $this->assertSame([0.0, 0.0, 0.0], $fill, 'Text must be drawn in black: ' . $line);
+            }
+        }
     }
 
     private function pdfText(string $pdf): string

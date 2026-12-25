@@ -12,9 +12,7 @@ class InventoryStatusUpdate
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    public ?int $id = null {
-        get =>  $this->id;
-    }
+    public ?int $id;
 
     #[ORM\ManyToOne(targetEntity: Item::class, inversedBy: 'InventoryStatusUpdates')]
     #[ConvertToEntityFirst]

@@ -106,7 +106,19 @@ class Box
 
     public function getLatestStatusUpdate(?UpdateType $type = null): ?BoxStatusUpdate
     {
-        return new Coll($this->StatusUpdates)->first();
+        $now = new \DateTime();
+
+        return $this->getLatestStatusUpdateBefore($now, $type);
+    }
+
+    public function getLatestStatusUpdateBefore(\DateTime $before, ?UpdateType $type = null ): ?BoxStatusUpdate
+    {
+        $statusUpdates = $this->StatusUpdates->filter(fn(BoxStatusUpdate $u) =>$u->Date < $before);
+        if($type !== null){
+            $statusUpdates = $statusUpdates->filter(fn(BoxStatusUpdate $u) =>$u->Type === $type);
+        }
+
+        return $statusUpdates->first() ?: null;
     }
 
 

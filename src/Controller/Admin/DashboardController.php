@@ -39,6 +39,7 @@ class DashboardController extends AbstractDashboardController
             ['Uppdatera lådstatus', 'truck-loading', 'admin_update_box_status'],
             ['Skriv ut checklista', 'clipboard-list', 'admin_create_box_inventory'],
             ['Sortera om inventeringslista', 'sort-amount-down', 'admin_reorder_inventory_list'],
+            ['Inventera lagret', 'warehouse', 'admin_stockroom_inventory'],
         ]
     ];
 

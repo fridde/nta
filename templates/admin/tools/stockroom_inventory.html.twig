@@ -1,0 +1,52 @@
+{% extends 'admin/admin_base.html.twig' %}
+
+{% block admin_page_content %}
+    <div
+            class="stockroom-inventory"
+            {{ stimulus_controller('stockroominventory') }}
+            data-stockroominventory-save-url-value="{{ path('admin_save_stockroom_inventory') }}"
+    >
+        <div class="mb-3">
+            <button
+                    type="button"
+                    class="btn btn-primary"
+                    {{ stimulus_target('stockroominventory', 'saveButton') }}
+                    {{ stimulus_action('stockroominventory', 'save') }}
+            >
+                Spara inventeringen
+            </button>
+        </div>
+
+        {% set previousPlacement = null %}
+        <div class="list-group" id="stockroom-inventory-list">
+            {% for entry in inventory %}
+                {% set placement = entry.Item.Placement ?? '' %}
+                <div
+                        class="list-group-item stockroom-inventory-item d-flex align-items-center gap-3{{ not loop.first and placement != previousPlacement ? ' mt-3 stockroom-placement-separator' : '' }}"
+                        data-inventory-id="{{ entry.id }}"
+                        data-placement="{{ placement }}"
+                >
+                    <span class="stockroom-placement">{{ placement }}</span>
+                    <span class="stockroom-id">{{ entry.Item.id | upper }}</span>
+                    <span class="stockroom-label flex-grow-1">{{ entry.Item.DetailedLabel ?? '' }}</span>
+                    <strong class="stockroom-quantity">{{ entry.Quantity }}</strong>
+                    <span class="stockroom-options d-flex align-items-center gap-2">
+                        <label class="stockroom-option px-2 py-1 rounded">
+                            <input type="radio" name="stockroom-status-{{ entry.id }}" value="?" checked>
+                            ?
+                        </label>
+                        <label class="stockroom-option bg-success text-white px-2 py-1 rounded">
+                            <input type="radio" name="stockroom-status-{{ entry.id }}" value="OK">
+                            OK
+                        </label>
+                        <label class="stockroom-option bg-danger text-white px-2 py-1 rounded">
+                            <input type="radio" name="stockroom-status-{{ entry.id }}" value="X">
+                            X
+                        </label>
+                    </span>
+                </div>
+                {% set previousPlacement = placement %}
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

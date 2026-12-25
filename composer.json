@@ -12,7 +12,6 @@
         "doctrine/orm": "3.8.*",
         "easycorp/easyadmin-bundle": "5.10.*",
         "nesbot/carbon": "3.15.*",
-        "royopa/fpdf-symfony2": "4.0.*",
         "symfony/apache-pack": "^1.0",
         "symfony/asset-mapper": "8.1.*",
         "symfony/console": "*",
@@ -26,6 +25,7 @@
         "symfony/stimulus-bundle": "3.9.*",
         "symfony/ux-icons": "3.9.*",
         "symfony/yaml": "8.1.*",
+        "tecnickcom/tc-lib-pdf": "^8.95",
         "twig/extra-bundle": "3.31.*"
     },
     "config": {
@@ -68,10 +68,18 @@
             "importmap:install": "symfony-cmd"
         },
         "post-install-cmd": [
-            "@auto-scripts"
+            "@auto-scripts",
+            "@tc-lib-pdf-fonts"
         ],
         "post-update-cmd": [
-            "@auto-scripts"
+            "@auto-scripts",
+            "@tc-lib-pdf-fonts"
+        ],
+        "tc-lib-pdf-fonts": [
+            "@php vendor/tecnickcom/tc-lib-pdf-font/util/build_fonts.php"
+        ],
+        "post-autoload-dump": [
+            "@tc-lib-pdf-fonts"
         ]
     },
     "conflict": {

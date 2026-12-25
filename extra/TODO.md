@@ -5,11 +5,11 @@
     - teacher has qualification? yes, soon, no
 - [x] show box status (change date)
 - [x] batch-update box status
-- [ ] create box inventory
-- [ ] reorder box inventory
-- [ ] create pick up/drop list
+- [x] create box inventory
+- [x] reorder box inventory
+- [x] create pick up/drop list
 - [ ] look up item
-- [ ] create shelf inventory
+- [x] create shelf inventory
 - [x] create billing
 - [x] create address label
 - [ ] create shipment list (körorder)
@@ -21,8 +21,8 @@
 - [x] authenticate and authorize users 
 - [x] create box-booking form
 - [x] create course-registration form
-
+- [ ] create box label
 
 # One day / maybe
-- [ ] create box label
+
 - [ ] 

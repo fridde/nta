@@ -7,8 +7,7 @@ use App\Entity\Period;
 use App\Entity\Topic;
 use App\Enums\ListType;
 use App\Repository\InventoryRepository;
-use setasign\Fpdi\Fpdi;
-use setasign\Fpdi\PdfReader\PageBoundaries;
+use Com\Tecnick\Pdf\Tcpdf;
 
 class PDF
 {
@@ -19,20 +18,84 @@ class PDF
     private const array ARIAL_COLUMNS = ['Föremål', 'Information', 'Beskrivning', 'Packinfo'];
     private const float MIN_CELL_FONT_SIZE = 3.0;
 
-    private float $widthOfLetterAt10;
-    private float $heigthOfLetterAt10;
+    private float $widthOfLetterAt10 = 0.0;
+    private float $heigthOfLetterAt10 = 0.0;
+    private readonly Tcpdf $Pdf;
+
+    /** @var array<string, float> */
+    private array $textWidthCache = [];
 
     public function __construct
     (
-        private readonly Fpdi   $Pdf,
         private readonly string $Dir,
         private readonly ?InventoryRepository $inventoryRepo = null,
     )
     {
-        $this->Pdf->SetAutoPageBreak(false);
-        $this->Pdf->setFont('Courier', '', 10);
-        $this->widthOfLetterAt10 = $this->Pdf->GetStringWidth(self::TESTSTRING) / (float)mb_strlen(self::TESTSTRING);
+        $this->Pdf = new Tcpdf('mm', true, false, true, '', null, ['allowedPaths' => [$Dir]]);
+    }
+
+    private function ensureLetterMetrics(): void
+    {
+        if ($this->widthOfLetterAt10 > 0.0) {
+            return;
+        }
+        $this->widthOfLetterAt10 = $this->measureTextWidth(self::TESTSTRING, 'Courier', '', 10.0) / (float)mb_strlen(self::TESTSTRING);
         $this->heigthOfLetterAt10 = self::CHARACTER_RATIO * $this->widthOfLetterAt10;
+    }
+
+    private function selectFont(string $family, string $style, float $size, bool $attach = true): void
+    {
+        $fontFamily = strcasecmp($family, 'Arial') === 0 ? 'helvetica' : strtolower($family);
+        $font = $this->Pdf->font->insert($this->Pdf->pon, $fontFamily, $style, $size);
+        if ($attach) {
+            $this->Pdf->page->addContent($font['out']);
+        }
+    }
+
+    private function measureTextWidth(string $text, string $family, string $style, float $size): float
+    {
+        if ($text === '') {
+            return 0.0;
+        }
+        $cacheKey = $family . '|' . $style . '|' . $size . '|' . $text;
+        if (isset($this->textWidthCache[$cacheKey])) {
+            return $this->textWidthCache[$cacheKey];
+        }
+
+        $this->selectFont($family, $style, $size, false);
+        $this->Pdf->getTextCell($text, 0, 0, 0, 0, drawcell: false);
+        $width = $this->Pdf->getLastCellBBox()['w'];
+
+        return $this->textWidthCache[$cacheKey] = $width;
+    }
+
+    private function drawTextLine(string $text, float $x, float $baselineY): void
+    {
+        if ($text === '') {
+            return;
+        }
+        $this->Pdf->page->addContent($this->Pdf->getTextLine($text, $x, $baselineY));
+    }
+
+    private function drawRect(float $x, float $y, float $width, float $height, ?string $fillColor = null): void
+    {
+        $style = [
+            'lineWidth' => 0.2,
+            'lineColor' => '#000000',
+        ];
+        if ($fillColor !== null) {
+            $style['fillColor'] = $fillColor;
+            $mode = 'FD';
+        } else {
+            $mode = 'S';
+        }
+        // Isolate the fill/stroke colors in a graphics state so a filled cell does
+        // not change the color used by subsequent text drawing.
+        $this->Pdf->page->addContent(
+            $this->Pdf->graph->getStartTransform()
+            . $this->Pdf->graph->getRect($x, $y, $width, $height, $mode, ['all' => $style])
+            . $this->Pdf->graph->getStopTransform()
+        );
     }
 
     public function createChecklist(Topic $topic, Coll $inventory, ListType $listType): string
@@ -158,15 +221,10 @@ class PDF
      */
     private function renderChecklist(Topic $topic, ListType $listType, array $columns, array $rows): string
     {
-        $this->Pdf->AddPage('P', 'A4');
-        $this->Pdf->SetTextColor(0, 0, 0);
-        $this->Pdf->SetDrawColor(0, 0, 0);
-        $this->Pdf->SetLineWidth(0.2);
-        $this->Pdf->SetFillColor(255, 255, 255);
+        $this->Pdf->addPage(['format' => 'A4', 'orientation' => 'P']);
 
-        $this->Pdf->SetFont('Courier', 'B', 12);
-        $this->Pdf->SetXY(10, 8);
-        $this->Pdf->Cell(190, 6, self::convert(mb_strtoupper($topic->id) . ' - ' . $listType->name));
+        $this->selectFont('Courier', 'B', 12.0);
+        $this->drawTextLine(mb_strtoupper($topic->id) . ' - ' . $listType->name, 10.4, 11.6);
 
         $header = array_map(fn(array $column): string => $column[0], $columns);
         $widths = array_map(fn(array $column): float => $column[1], $columns);
@@ -177,7 +235,7 @@ class PDF
 
         $this->drawChecklistTable($header, $widths, $fonts, $rows, 10, 18);
 
-        return $this->Pdf->Output('S');
+        return $this->Pdf->getOutPDFString();
     }
 
     /**
@@ -189,7 +247,7 @@ class PDF
     private function drawChecklistTable(array $header, array $widths, array $fonts, array $rows, float $x, float $y): void
     {
         $allRows = array_merge([$header], array_values($rows));
-        $availableHeight = $this->Pdf->GetPageHeight() - $y - 10;
+        $availableHeight = 297.0 - $y - 10;
 
         $fontSize = 10.0;
         $layout = null;
@@ -223,33 +281,29 @@ class PDF
                 $cellFontSize = $cellLayout['fontSize'];
                 $fontHeight = $cellFontSize * 25.4 / 72.0;
                 $lineHeight = $fontHeight * 1.15;
-                $this->Pdf->SetFont($font, $style, $cellFontSize);
+                $this->selectFont($font, $style, $cellFontSize);
 
-                $this->Pdf->SetXY($cellX, $y);
-                if ($fill === true) {
-                    $this->Pdf->SetFillColor(255, 255, 255);
-                    $this->Pdf->Cell($cellWidth, $rowHeight, '', 1, 0, $align, true);
-                } elseif ($fill === false) {
-                    $this->Pdf->SetFillColor(0, 0, 0);
-                    $this->Pdf->Cell($cellWidth, $rowHeight, '', 1, 0, $align, true);
-                    $this->Pdf->SetFillColor(255, 255, 255);
-                } else {
-                    $this->Pdf->Cell($cellWidth, $rowHeight, '', 1, 0, $align);
-                }
+                $fillColor = match ($fill) {
+                    true => '#ffffff',
+                    false => '#000000',
+                    default => null,
+                };
+                $this->drawRect($cellX, $y, $cellWidth, $rowHeight, $fillColor);
 
                 foreach ($cellLayout['lines'] as $lineIndex => $line) {
                     if ($line === '') {
                         continue;
                     }
 
-                    $lineWidth = $this->Pdf->GetStringWidth($line);
+                    $lineWidth = $this->measureTextWidth($line, $font, $style, $cellFontSize);
                     $textX = match ($align) {
                         'C' => $cellX + ($cellWidth - $lineWidth) / 2.0,
                         'R' => $cellX + $cellWidth - 0.75 - $lineWidth,
                         default => $cellX + 0.75,
                     };
                     $baselineY = $y + $verticalPadding + $fontHeight * 0.8 + $lineIndex * $lineHeight;
-                    $this->Pdf->Text($textX, $baselineY, $line);
+                    $this->selectFont($font, $style, $cellFontSize);
+                    $this->drawTextLine($line, $textX, $baselineY);
                 }
 
                 $cellX += $cellWidth;
@@ -307,20 +361,19 @@ class PDF
      */
     private function layoutChecklistCell(string $text, string $font, string $style, float $baseFontSize, float $maxWidth): array
     {
-        $converted = trim(self::convert($text));
+        $converted = trim($text);
         if ($converted === '') {
             return ['lines' => [''], 'fontSize' => $baseFontSize];
         }
 
-        $this->Pdf->SetFont($font, $style, $baseFontSize);
-        if ($this->Pdf->GetStringWidth($converted) <= $maxWidth) {
+        if ($this->measureTextWidth($converted, $font, $style, $baseFontSize) <= $maxWidth) {
             return ['lines' => [$converted], 'fontSize' => $baseFontSize];
         }
 
         $words = preg_split('/\s+/', $converted) ?: [$converted];
         $allWordsFit = true;
         foreach ($words as $word) {
-            if ($word !== '' && $this->Pdf->GetStringWidth($word) > $maxWidth) {
+            if ($word !== '' && $this->measureTextWidth($word, $font, $style, $baseFontSize) > $maxWidth) {
                 $allWordsFit = false;
                 break;
             }
@@ -329,21 +382,19 @@ class PDF
         if (!$allWordsFit) {
             $minFontSize = min($baseFontSize, self::MIN_CELL_FONT_SIZE);
             for ($candidate = $baseFontSize; $candidate >= $minFontSize; $candidate -= 0.25) {
-                $this->Pdf->SetFont($font, $style, $candidate);
-                if ($this->Pdf->GetStringWidth($converted) <= $maxWidth) {
+                if ($this->measureTextWidth($converted, $font, $style, $candidate) <= $maxWidth) {
                     return ['lines' => [$converted], 'fontSize' => $candidate];
                 }
             }
         }
 
-        $this->Pdf->SetFont($font, $style, $baseFontSize);
-        return ['lines' => $this->wrapChecklistText($converted, $maxWidth), 'fontSize' => $baseFontSize];
+        return ['lines' => $this->wrapChecklistText($converted, $maxWidth, $font, $style, $baseFontSize), 'fontSize' => $baseFontSize];
     }
 
     /**
      * @return string[]
      */
-    private function wrapChecklistText(string $convertedText, float $maxWidth): array
+    private function wrapChecklistText(string $convertedText, float $maxWidth, string $font, string $style, float $fontSize): array
     {
         $convertedText = trim($convertedText);
         if ($convertedText === '') {
@@ -356,7 +407,7 @@ class PDF
 
         foreach ($words as $word) {
             $candidate = $current === '' ? $word : $current . ' ' . $word;
-            if ($this->Pdf->GetStringWidth($candidate) <= $maxWidth) {
+            if ($this->measureTextWidth($candidate, $font, $style, $fontSize) <= $maxWidth) {
                 $current = $candidate;
                 continue;
             }
@@ -366,12 +417,12 @@ class PDF
                 $current = '';
             }
 
-            if ($this->Pdf->GetStringWidth($word) <= $maxWidth) {
+            if ($this->measureTextWidth($word, $font, $style, $fontSize) <= $maxWidth) {
                 $current = $word;
                 continue;
             }
 
-            $chunks = $this->splitChecklistWord($word, $maxWidth);
+            $chunks = $this->splitChecklistWord($word, $maxWidth, $font, $style, $fontSize);
             $last = array_pop($chunks);
             foreach ($chunks as $chunk) {
                 $lines[] = $chunk;
@@ -389,7 +440,7 @@ class PDF
     /**
      * @return string[]
      */
-    private function splitChecklistWord(string $word, float $maxWidth): array
+    private function splitChecklistWord(string $word, float $maxWidth, string $font, string $style, float $fontSize): array
     {
         $chunks = [];
         $current = '';
@@ -398,7 +449,7 @@ class PDF
         for ($i = 0; $i < $length; $i++) {
             $char = $word[$i];
             $candidate = $current . $char;
-            if ($current !== '' && $this->Pdf->GetStringWidth($candidate) > $maxWidth) {
+            if ($current !== '' && $this->measureTextWidth($candidate, $font, $style, $fontSize) > $maxWidth) {
                 $chunks[] = $current;
                 $current = $char;
             } else {
@@ -413,17 +464,54 @@ class PDF
         return $chunks;
     }
 
+    private function drawTextCell(
+        string $font,
+        string $style,
+        float $fontSize,
+        string $text,
+        float $x,
+        float $y,
+        float $width = 0.0,
+        float $height = 0.0,
+        string $align = 'L',
+    ): void {
+        if ($text === '') {
+            return;
+        }
+
+        $fontHeight = $fontSize * 25.4 / 72.0;
+        $cellHeight = $height > 0.0 ? $height : $fontHeight;
+        $baselineY = $y + ($cellHeight - $fontHeight) / 2.0 + $fontHeight * 0.8;
+
+        $textX = $x;
+        if ($width > 0.0 && $align !== 'L') {
+            $textWidth = $this->measureTextWidth($text, $font, $style, $fontSize);
+            $textX = match ($align) {
+                'C' => $x + ($width - $textWidth) / 2.0,
+                'R' => $x + $width - $textWidth,
+                default => $x,
+            };
+        }
+
+        $this->selectFont($font, $style, $fontSize);
+        $this->drawTextLine($text, $textX, $baselineY);
+    }
+
     public function createInvoices(): string
     {
-        $this->Pdf->setSourceFile($this->Dir . '/templates/print/invoice.pdf');
-        $pageId = $this->Pdf->importPage(1, PageBoundaries::MEDIA_BOX);
+        $sourceData = file_get_contents($this->Dir . '/templates/print/invoice.pdf');
+        if ($sourceData === false) {
+            throw new \RuntimeException('Could not read invoice template.');
+        }
+        $sourceId = $this->Pdf->setImportSourceData($sourceData);
+        $pageTemplate = $this->Pdf->importPage($sourceId, 1, ['box' => 'MediaBox']);
 
         $invoices = [$this->createMockInvoice()];
 
         foreach ($invoices as $invoice) {
             /** @var Invoice $invoice */
-            $this->Pdf->AddPage();
-            $this->Pdf->useTemplate($pageId);
+            $this->Pdf->addPage(['format' => 'A4', 'orientation' => 'P']);
+            $this->Pdf->useImportedPage($pageTemplate, 0, 0);
 
             $this->writeDate($invoice->Date);
             $this->writeSchool($invoice->School);
@@ -434,16 +522,13 @@ class PDF
             $this->writeSeminarText($invoice->SeminarText);
             $this->writeSeminarPrice($invoice->SeminarPrice);
             $this->writeTotal($invoice->Total);
-
         }
-        return $this->Pdf->Output();
 
+        return $this->Pdf->getOutPDFString();
     }
 
     public function createAddressLabels(): string
     {
-        //$this->Pdf->setSourceFile($this->Dir . '/templates/print/labels.pdf');
-        //$pageId = $this->Pdf->importPage(1, PageBoundaries::MEDIA_BOX);
 
         $measurements = [
             'name' => [47.0, 8.0],
@@ -456,36 +541,30 @@ class PDF
         foreach ($labels as $i => $label) {
             $index = $i % 24;
             if($index === 0) {
-                $this->Pdf->AddPage();
+                $this->Pdf->addPage(['format' => 'A4', 'orientation' => 'P']);
             }
             /* ############# NAME  ##########  */
             [$nameX, $nameY] = $this->calculatePositionForLabel($index, 'name');
             [$wName, $hName] = $measurements['name'];
 
             $fontSize = $this->calculateFontSize($label['name'], $wName, $hName);
-            $this->Pdf->SetFont('Courier', '', $fontSize);
-            $this->Pdf->SetXY($nameX, $nameY);
-            $this->Pdf->Cell($wName, $hName, self::convert($label['name']), align: 'C');
+            $this->drawTextCell('Courier', '', $fontSize, $label['name'], $nameX, $nameY, $wName, $hName, 'C');
 
             /* ############# SCHOOL  ##########  */
             [$schoolX, $schoolY] = $this->calculatePositionForLabel($index, 'school');
             [$wSchool, $hSchool] = $measurements['school'];
 
             $fontSize = $this->calculateFontSize($label['school'], $wSchool, $hSchool);
-            $this->Pdf->SetFont('Courier', 'B', $fontSize);
-            $this->Pdf->SetXY($schoolX, $schoolY);
-            $this->Pdf->Cell($wSchool, $hSchool, self::convert($label['school']), align: 'C');
+            $this->drawTextCell('Courier', 'B', $fontSize, $label['school'], $schoolX, $schoolY, $wSchool, $hSchool, 'C');
 
             /* ############# BOX_ID  ##########  */
             [$boxX, $boxY] = $this->calculatePositionForLabel($index, 'box_id');
             [$wBox, $hBox] = $measurements['box_id'];
 
             $fontSize = $this->calculateFontSize($label['box_id'], $wBox, $hBox);
-            $this->Pdf->SetFont('Courier', '', $fontSize);
-            $this->Pdf->SetXY($boxX, $boxY);
-            $this->Pdf->Cell($wName, $hName, self::convert($label['box_id']), align: 'L');
+            $this->drawTextCell('Courier', '', $fontSize, $label['box_id'], $boxX, $boxY, $wName, $hName, 'L');
         }
-        return $this->Pdf->Output();
+        return $this->Pdf->getOutPDFString();
     }
 
     private function calculatePositionForLabel(int $index, string $label): array
@@ -513,23 +592,17 @@ class PDF
 
     private function writeDate(string $date): void
     {
-        $this->Pdf->SetXY(90, 62);
-        $this->Pdf->SetFontSize(11);
-        $this->Pdf->Cell(20, 3, $date);
+        $this->drawTextCell('Courier', '', 11.0, $date, 90.0, 62.0, 20.0, 3.0);
     }
 
     private function writeSchool(string $school): void
     {
-        $this->Pdf->SetXY(106, 84);
-        $this->Pdf->SetFontSize(16);
-        $this->Pdf->Cell(60, 5, self::convert($school));
+        $this->drawTextCell('Courier', '', 16.0, $school, 106.0, 84.0, 60.0, 5.0);
     }
 
     private function writeNrOfBoxes(int $nrOfBoxes): void
     {
-        $this->Pdf->SetXY(61, 120);
-        $this->Pdf->SetFontSize(13);
-        $this->Pdf->Cell(10, 3, $nrOfBoxes . ' st');
+        $this->drawTextCell('Courier', '', 13.0, $nrOfBoxes . ' st', 61.0, 120.0, 10.0, 3.0);
     }
 
     private function writeBoxText(array $boxText): void
@@ -539,20 +612,13 @@ class PDF
 
     private function writeBoxPrice(string $boxPrice): void
     {
-        $this->Pdf->SetXY(154, 123);
-        $this->Pdf->SetFontSize(13);
-        $this->Pdf->Cell(25, 3, $boxPrice . ' kr');
-
-        $this->Pdf->SetXY(142, 175);
-        $this->Pdf->SetFontSize(10);
-        $this->Pdf->Cell(20, 3, $boxPrice . ' kr');
+        $this->drawTextCell('Courier', '', 13.0, $boxPrice . ' kr', 154.0, 123.0, 25.0, 3.0);
+        $this->drawTextCell('Courier', '', 10.0, $boxPrice . ' kr', 142.0, 175.0, 20.0, 3.0);
     }
 
     private function writeNrOfSeminars(int $nrOfSeminars): void
     {
-        $this->Pdf->SetXY(79, 135);
-        $this->Pdf->SetFontSize(13);
-        $this->Pdf->Cell(10, 3, $nrOfSeminars . ' st');
+        $this->drawTextCell('Courier', '', 13.0, $nrOfSeminars . ' st', 79.0, 135.0, 10.0, 3.0);
     }
 
     private function writeSeminarText(array $seminarText): void
@@ -576,38 +642,22 @@ class PDF
         $height = 3.5;
         $width = 114.0;
         $fontSize = $this->calculateFontSize($multiRowText[0], $width, $height);
-        $this->Pdf->SetFontSize($fontSize);
-
-        $this->Pdf->SetXY($xPos, $yPos);
-        $this->Pdf->Cell($width, $height, self::convert($multiRowText[0]));
+        $this->drawTextCell('Courier', '', (float)$fontSize, $multiRowText[0], $xPos, $yPos, $width, $height);
 
         if (count($multiRowText) === 2) {
-            $this->Pdf->SetXY($xPos, $yPos + $height);
-            $this->Pdf->Cell($width, $height, self::convert($multiRowText[1]));
+            $this->drawTextCell('Courier', '', (float)$fontSize, $multiRowText[1], $xPos, $yPos + $height, $width, $height);
         }
     }
 
     private function writeSeminarPrice(int $seminarPrice): void
     {
-        $this->Pdf->SetXY(154, 137);
-        $this->Pdf->SetFontSize(13);
-        $this->Pdf->Cell(25, 3, $seminarPrice . ' kr');
-
-        $this->Pdf->SetXY(142, 179);
-        $this->Pdf->SetFontSize(10);
-        $this->Pdf->Cell(20, 3, $seminarPrice . ' kr');
+        $this->drawTextCell('Courier', '', 13.0, $seminarPrice . ' kr', 154.0, 137.0, 25.0, 3.0);
+        $this->drawTextCell('Courier', '', 10.0, $seminarPrice . ' kr', 142.0, 179.0, 20.0, 3.0);
     }
 
     private function writeTotal(int $total): void
     {
-        $this->Pdf->SetXY(150, 154.5);
-        $this->Pdf->SetFontSize(13);
-        $this->Pdf->Cell(25, 3, $total);
-    }
-
-    private static function convert(string $text): string
-    {
-        return mb_convert_encoding($text, 'windows-1252', 'UTF-8');
+        $this->drawTextCell('Courier', '', 13.0, (string)$total, 150.0, 154.5, 25.0, 3.0);
     }
 
     private function calculateFontSize(string $text, float $maxWidth, float $maxHeight): int
@@ -616,6 +666,7 @@ class PDF
         if($length === 0){
             return 10;   // default size to avoid division by zero
         }
+        $this->ensureLetterMetrics();
 
         $maxX = 10.0 * (($maxWidth / $this->widthOfLetterAt10) / $length);
         $maxY = 10.0 * ($maxHeight / $this->heigthOfLetterAt10);
